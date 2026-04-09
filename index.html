@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mashina Modelini Aniqlash</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.21.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+        body { font-family: 'Inter', system-ui, sans-serif; }
+        .drop-zone {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .drop-zone.active {
+            background-color: #f1f5f9;
+            border-color: #3b82f6;
+            transform: scale(1.02);
+        }
+        .result-bar {
+            transition: width 1s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen pb-12">
+    <div class="max-w-4xl mx-auto px-4">
+        <!-- Header -->
+        <div class="flex items-center justify-between py-8">
+            <div class="flex items-center gap-x-3">
+                <div class="w-10 h-10 bg-blue-600 rounded-2xl flex items-center justify-center text-white text-2xl shadow-inner">🚗</div>
+                <div>
+                    <h1 class="text-4xl font-semibold text-slate-900">Mashina Modelini Aniqlash</h1>
+                    <p class="text-slate-500 text-lg">Teachable Machine modeli bilan real vaqtda aniqlash</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-x-2 text-sm font-medium text-slate-500">
+                <div class="px-4 py-2 bg-white rounded-3xl shadow-sm flex items-center gap-x-2">
+                    <div class="w-3 h-3 bg-emerald-500 rounded-full animate-pulse"></div>
+                    Model yuklandi
+                </div>
+                <a href="https://teachablemachine.withgoogle.com/" target="_blank" 
+                   class="px-5 py-2 bg-white hover:bg-slate-100 rounded-3xl shadow-sm flex items-center gap-x-2 transition-colors">
+                    <span>Teachable Machine</span>
+                    <span class="text-xl">🔗</span>
+                </a>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <!-- Upload Section -->
+            <div class="lg:col-span-7 bg-white rounded-3xl shadow-xl p-8">
+                <div id="upload-area" 
+                     class="drop-zone border-2 border-dashed border-slate-300 rounded-3xl h-96 flex flex-col items-center justify-center text-center cursor-pointer hover:border-blue-300">
+                    <input type="file" id="file-input" accept="image/*" class="hidden">
+                    
+                    <div id="upload-content">
+                        <div class="w-20 h-20 mx-auto mb-6 bg-blue-100 rounded-3xl flex items-center justify-center text-5xl">📸</div>
+                        <h3 class="text-2xl font-semibold text-slate-700 mb-2">Rasmni yuklang</h3>
+                        <p class="text-slate-500 mb-8 max-w-xs">Nexia 3, Malibu 2, Cobalt, Damas, Matiz, Jentra, Tracker yoki Onix rasmini tanlang</p>
+                        <button onclick="document.getElementById('file-input').click()" 
+                                class="px-8 py-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-3xl flex items-center gap-x-3 mx-auto transition-all active:scale-95">
+                            <span class="text-xl">📤</span>
+                            Rasm tanlash
+                        </button>
+                        <p class="text-xs text-slate-400 mt-6">Yoki shu yerga sudrab tashlang</p>
+                    </div>
+
+                    <!-- Preview -->
+                    <div id="preview-container" class="hidden w-full h-full flex flex-col items-center justify-center p-4">
+                        <img id="preview-image" class="max-h-72 rounded-2xl shadow-md object-contain mb-6" alt="Tanlangan rasm">
+                        <div class="flex gap-4">
+                            <button onclick="resetUpload()" 
+                                    class="px-6 py-3 text-slate-700 font-medium border border-slate-300 hover:bg-slate-100 rounded-3xl transition-colors">
+                                ♻️ Qayta tanlash
+                            </button>
+                            <button onclick="classifyImage()" 
+                                    id="classify-btn"
+                                    class="px-8 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold rounded-3xl flex items-center gap-x-3 transition-all active:scale-95">
+                                <span>🔍 Aniqlash</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="status" class="mt-6 text-center text-sm font-medium text-slate-400 flex items-center justify-center gap-x-2 hidden">
+                    <div class="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                    Model yuklanmoqda...
+                </div>
+            </div>
+
+            <!-- Results Section -->
+            <div class="lg:col-span-5 bg-white rounded-3xl shadow-xl p-8 flex flex-col">
+                <div class="mb-6">
+                    <h2 class="text-xl font-semibold text-slate-800 flex items-center gap-x-2">
+                        <span>📊</span>
+                        Aniqlash natijasi
+                    </h2>
+                    <p id="result-subtitle" class="text-slate-500 text-sm">Model hali ishlatilmadi</p>
+                </div>
+
+                <!-- Loading state -->
+                <div id="loading-state" class="hidden flex-1 flex flex-col items-center justify-center">
+                    <div class="w-16 h-16 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mb-6"></div>
+                    <p class="text-slate-600 font-medium">Mashina modeli aniqlanmoqda...</p>
+                    <p class="text-xs text-slate-400 mt-2">Bu bir necha soniya davom etishi mumkin</p>
+                </div>
+
+                <!-- Empty state -->
+                <div id="empty-state" class="flex-1 flex flex-col items-center justify-center text-center">
+                    <div class="text-6xl mb-4"><img src="" alt=""></div>
+                    <p class="font-medium text-slate-400">Rasm yuklang va “Aniqlash” tugmasini bosing</p>
+                    <p class="text-xs text-slate-400 mt-8 max-w-[200px]">Sizning Teachable Machine modeli ishlaydi</p>
+                </div>
+
+                <!-- Results list -->
+                <div id="results-list" class="flex-1 space-y-6 hidden">
+                    <!-- Dynamically filled by JS -->
+                </div>
+
+                <!-- Top prediction highlight -->
+                <div id="top-prediction" class="mt-auto pt-6 border-t hidden">
+                    <div class="flex items-center gap-x-4 bg-gradient-to-r from-indigo-50 to-blue-50 rounded-3xl p-4">
+                        <div class="text-5xl" id="top-emoji">🏆</div>
+                        <div class="flex-1">
+                            <div class="text-xs uppercase tracking-widest text-indigo-600 font-semibold">Eng yuqori ehtimollik</div>
+                            <div id="top-class-name" class="text-3xl font-bold text-slate-800"></div>
+                            <div class="flex items-center gap-x-3 mt-2">
+                                <div id="top-bar" class="h-3 flex-1 bg-white rounded-3xl overflow-hidden">
+                                    <div class="h-full bg-gradient-to-r from-indigo-500 to-blue-600 rounded-3xl" style="width: 0%"></div>
+                                </div>
+                                <span id="top-confidence" class="font-mono font-semibold text-3xl text-indigo-600"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== CAR INFORMATION BOX ==================== -->
+                <div id="car-info-box" class="mt-8 hidden bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
+                    <h3 class="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-x-2">
+                        <span>ℹ️</span>
+                        <span id="car-name" class="text-xl"></span>
+                    </h3>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 text-sm">
+                        <div>
+                            <div class="text-slate-500 mb-1">Ishlab chiqarilgan yili</div>
+                            <div id="car-year" class="font-medium text-slate-700"></div>
+                        </div>
+                        <div>
+                            <div class="text-slate-500 mb-1">Kuzov turi</div>
+                            <div id="car-body" class="font-medium text-slate-700"></div>
+                        </div>
+                        <div>
+                            <div class="text-slate-500 mb-1">Dvigatel</div>
+                            <div id="car-engine" class="font-medium text-slate-700"></div>
+                        </div>
+                        <div>
+                            <div class="text-slate-500 mb-1">Taxminiy narx (O‘zbekiston bozorida)</div>
+                            <div id="car-price" class="font-medium text-slate-700"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-6 pt-6 border-t border-slate-100">
+                        <div class="text-slate-500 mb-2">Tavsif</div>
+                        <div id="car-desc" class="text-slate-600 leading-relaxed"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="text-center mt-12 text-xs text-slate-400 flex items-center justify-center gap-x-8">
+            <div>Model: <span id="model-name" class="font-medium text-slate-500">Sizning Teachable Machine modeli</span></div>
+            <div class="flex items-center gap-x-1">
+                <span class="text-emerald-500">●</span>
+                Ishlaydi: HTML + Tailwind + TensorFlow.js
+            </div>
+            <div>© 2026 • Dodik uchun tayyorlandi</div>
+        </div>
+    </div>
+
+    <script>
+        // Global o'zgaruvchilar
+        let model = null
+        let currentImage = null
+        let currentFile = null
+
+        // ==================== MASHINA MA'LUMOTLARI ====================
+        const carDatabase = {
+            "Nexia 3": {
+                name: "Chevrolet Nexia 3",
+                year: "2016 - hozirgacha (2026 yangi avlod)",
+                body: "Sedan (4 eshikli)",
+                engine: "1.5 L benzin, 107 ot kuchi",
+                description: "O‘zbekistonda eng ommabop va arzon sedanlardan biri. Iqtisodiy, ishonchli, ehtiyot qismlari hamma joyda mavjud. Oilaviy foydalanish uchun ideal.",
+                price: "≈ 135 - 180 mln so‘m"
+            },
+            "Malibu 2": {
+                name: "Chevrolet Malibu XL",
+                year: "2018 - hozirgacha",
+                body: "Sedan (4 eshikli)",
+                engine: "1.5L turbo yoki 2.0L turbo (169-237 ot kuchi)",
+                description: "Katta oilaviy biznes-klass sedani. Yuqori komfort, zamonaviy jihozlar va keng salon. UzAuto Motors tomonidan ishlab chiqariladi.",
+                price: "≈ 335 - 380 mln so‘m"
+            },
+            "Cobalt": {
+                name: "Chevrolet Cobalt",
+                year: "2013 - hozirgacha",
+                body: "Sedan (4 eshikli)",
+                engine: "1.5 L benzin, 105-107 ot kuchi",
+                description: "Arzon, ishonchli va ko‘pincha taksi sifatida ishlatiladigan mashina. Katta bagaj hajmi va oddiy texnik xizmat ko‘rsatish.",
+                price: "≈ 100 - 145 mln so‘m"
+            },
+            "Onix": {
+                name: "Chevrolet Onix",
+                year: "2023 - hozirgacha",
+                body: "Sedan (4 eshikli)",
+                engine: "1.2 L (90-132 ot kuchi)",
+                description: "Zamonaviy, tejamkor va chiroyli kichik sedan. Yangi avlod dizayni bilan yoshlar orasida mashhur.",
+                price: "≈ 130 - 180 mln so‘m"
+            },
+            "Damas": {
+                name: "Chevrolet Damas",
+                year: "1996 - hozirgacha",
+                body: "Mikroavtobus / Yuk mashinasi (7-8 o‘rinli)",
+                engine: "0.8 L yoki 1.2 L, 38-81 ot kuchi",
+                description: "Yuk va yo‘lovchi tashish uchun eng ommabop mashina. Arzon, oddiy va O‘zbekiston sharoitiga moslashtirilgan.",
+                price: "≈ 80 - 120 mln so‘m"
+            },
+            "Matiz": {
+                name: "Daewoo / Chevrolet Matiz",
+                year: "2000 - 2010",
+                body: "Hatchback (5 eshikli)",
+                engine: "0.8 L benzin, 52 ot kuchi",
+                description: "Kichik, tejamkor shahar mashinasi. Ayollar va yangi haydovchilar orasida mashhur edi.",
+                price: "≈ 40 - 70 mln so‘m (ikkinchi qo‘l)"
+            },
+            "Jentira": {
+                name: "Chevrolet Gentra (Jentra)",
+                year: "2013 - 2020",
+                body: "Sedan (4 eshikli)",
+                engine: "1.5 L benzin, 107 ot kuchi",
+                description: "Nexia 3 ning kattaroq va qulayroq versiyasi. Keng salon va yaxshi jihozlanish.",
+                price: "≈ 110 - 155 mln so‘m (ikkinchi qo‘l)"
+            },
+            "Treker": {
+                name: "Chevrolet Tracker",
+                year: "2022 - hozirgacha",
+                body: "Kichik krossover (SUV)",
+                engine: "1.2 L turbo, 132 ot kuchi",
+                description: "Yuqori o‘tirish joyi, zamonaviy dizayn va shahar/yengil off-road uchun qulay. Yoshlar orasida juda mashhur.",
+                price: "≈ 220 - 290 mln so‘m"
+            }
+        };
+
+        // Modelni yuklash
+        async function loadModel() {
+            const statusEl = document.getElementById('status')
+            statusEl.classList.remove('hidden')
+            
+            try {
+                const modelPath = './model/';
+                const MODEL_JSON = modelPath + 'model.json';
+                const METADATA_JSON = modelPath + 'metadata.json';
+                
+                console.log('%cModel yuklanmoqda...', 'color: #3b82f6; font-weight: bold')
+                model = await tmImage.load(MODEL_JSON, METADATA_JSON)
+                
+                console.log('%c✅ Model muvaffaqiyatli yuklandi!', 'color: #10b981; font-weight: bold')
+                
+                statusEl.classList.add('hidden')
+                
+                const metadata = await (await fetch(METADATA_JSON)).json()
+                document.getElementById('model-name').textContent = metadata.modelName || 'Sizning mashina modeli'
+                
+                return true
+            } catch (error) {
+                console.error('Model yuklashda xatolik:', error)
+                statusEl.innerHTML = `<span class="text-red-500">❌ Model yuklanmadi!</span><br><span class="text-xs">model papkasi index.html bilan bir joyda bo‘lishi kerak</span>`
+                statusEl.style.color = '#ef4444'
+                return false
+            }
+        }
+
+        function showPreview(file) {
+            currentFile = file
+            const reader = new FileReader()
+            
+            reader.onload = function(e) {
+                const previewImg = document.getElementById('preview-image')
+                previewImg.src = e.target.result
+                
+                document.getElementById('upload-content').classList.add('hidden')
+                document.getElementById('preview-container').classList.remove('hidden')
+                
+                currentImage = new Image()
+                currentImage.src = e.target.result
+            }
+            
+            reader.readAsDataURL(file)
+        }
+
+        function resetUpload() {
+            currentFile = null
+            currentImage = null
+            document.getElementById('preview-container').classList.add('hidden')
+            document.getElementById('upload-content').classList.remove('hidden')
+            document.getElementById('results-list').classList.add('hidden')
+            document.getElementById('top-prediction').classList.add('hidden')
+            document.getElementById('car-info-box').classList.add('hidden')
+            document.getElementById('empty-state').classList.remove('hidden')
+            document.getElementById('loading-state').classList.add('hidden')
+        }
+
+        async function classifyImage() {
+            if (!model || !currentImage) return
+            
+            const loadingState = document.getElementById('loading-state')
+            const emptyState = document.getElementById('empty-state')
+            const resultsList = document.getElementById('results-list')
+            const topPrediction = document.getElementById('top-prediction')
+            const carInfoBox = document.getElementById('car-info-box')
+            
+            emptyState.classList.add('hidden')
+            loadingState.classList.remove('hidden')
+            resultsList.classList.add('hidden')
+            topPrediction.classList.add('hidden')
+            carInfoBox.classList.add('hidden')
+            
+            await new Promise(resolve => setTimeout(resolve, 300))
+            
+            try {
+                const predictions = await model.predict(currentImage, false)
+                
+                const sortedPredictions = predictions
+                    .map((pred) => ({
+                        className: pred.className,
+                        probability: pred.probability * 100
+                    }))
+                    .sort((a, b) => b.probability - a.probability)
+                
+                renderResults(sortedPredictions)
+                renderTopPrediction(sortedPredictions[0])
+                showCarInfo(sortedPredictions[0].className)   // Eng yuqori natija bo‘yicha avtomatik ma’lumot chiqarish
+                
+            } catch (err) {
+                console.error(err)
+                alert('Aniqlashda xatolik yuz berdi. Iltimos qayta urinib ko‘ring.')
+            } finally {
+                loadingState.classList.add('hidden')
+            }
+        }
+
+        function renderResults(predictions) {
+            const container = document.getElementById('results-list')
+            container.innerHTML = `
+                <div class="text-sm font-medium text-slate-500 mb-4 flex justify-between">
+                    <span>BARCHA NATIJALAR</span>
+                    <span class="font-mono">${predictions.length} sinf</span>
+                </div>
+            `
+            
+            predictions.forEach((pred, i) => {
+                const div = document.createElement('div')
+                div.className = 'flex items-center gap-x-4 cursor-pointer hover:bg-slate-50 p-2 -m-2 rounded-2xl transition-colors'
+                div.onclick = () => showCarInfo(pred.className)
+                
+                div.innerHTML = `
+                    <div class="w-7 h-7 flex-shrink-0 rounded-2xl flex items-center justify-center text-lg bg-gradient-to-br from-blue-100 to-indigo-100">
+                        ${i === 0 ? '🏆' : '🚘'}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex justify-between text-sm mb-1">
+                            <span class="font-semibold text-slate-700 truncate">${pred.className}</span>
+                            <span class="font-mono text-slate-500">${pred.probability.toFixed(1)}%</span>
+                        </div>
+                        <div class="h-2.5 bg-slate-100 rounded-3xl overflow-hidden">
+                            <div class="result-bar h-full bg-gradient-to-r from-blue-500 to-indigo-500" 
+                                 style="width: ${pred.probability}%"></div>
+                        </div>
+                    </div>
+                `
+                container.appendChild(div)
+            })
+            
+            container.classList.remove('hidden')
+        }
+
+        function renderTopPrediction(top) {
+            const topContainer = document.getElementById('top-prediction')
+            const nameEl = document.getElementById('top-class-name')
+            const confidenceEl = document.getElementById('top-confidence')
+            const barEl = document.getElementById('top-bar').querySelector('div')
+            
+            nameEl.textContent = top.className
+            confidenceEl.textContent = `${top.probability.toFixed(0)}%`
+            barEl.style.width = `${top.probability}%`
+            
+            const emoji = top.className.toLowerCase().includes('nexia') ? '🇺🇿' :
+                         top.className.toLowerCase().includes('malibu') ? '🇺🇸' : '🚗'
+            document.getElementById('top-emoji').innerHTML = emoji
+            
+            topContainer.classList.remove('hidden')
+        }
+
+        function showCarInfo(modelName) {
+            const info = carDatabase[modelName] || carDatabase[modelName.replace(' ', '')] || null
+            const infoBox = document.getElementById('car-info-box')
+
+            if (info && infoBox) {
+                infoBox.classList.remove('hidden')
+                document.getElementById('car-name').textContent = info.name
+                document.getElementById('car-year').textContent = info.year
+                document.getElementById('car-body').textContent = info.body
+                document.getElementById('car-engine').textContent = info.engine
+                document.getElementById('car-price').textContent = info.price
+                document.getElementById('car-desc').textContent = info.description
+            } else if (infoBox) {
+                infoBox.classList.add('hidden')
+            }
+        }
+
+        // Drag & Drop
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('upload-area')
+            const fileInput = document.getElementById('file-input')
+            
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault()
+                dropZone.classList.add('active')
+            })
+            
+            dropZone.addEventListener('dragleave', () => dropZone.classList.remove('active'))
+            
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault()
+                dropZone.classList.remove('active')
+                const file = e.dataTransfer.files[0]
+                if (file && file.type.startsWith('image/')) showPreview(file)
+            })
+            
+            fileInput.addEventListener('change', (e) => {
+                const file = e.target.files[0]
+                if (file) showPreview(file)
+            })
+        }
+
+        // Ilovani ishga tushirish
+        async function init() {
+            const success = await loadModel()
+            if (success) {
+                setupDragAndDrop()
+                console.log('%c🚀 Sayt tayyor! Rasm yuklang va sinab ko‘ring.', 'color:#10b981; font-size:13px')
+            }
+        }
+
+        window.onload = init
+    </script>
+</body>
+</html>
